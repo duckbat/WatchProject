@@ -95,7 +95,7 @@ export async function collectWatchRecon(model: Model & { family?: string }, quer
   const searchUrl = watchReconSearchUrl(query);
   try {
     const html = await safeFetch(searchUrl, {
-      headers: { 'User-Agent': 'WatchLedger/1.0 (personal watch price tracker)', Accept: 'text/html' },
+      headers: { 'User-Agent': 'DuckWatch/1.0 (personal watch price tracker)', Accept: 'text/html' },
     });
     const listings = parseWatchRecon(html, model);
     return {

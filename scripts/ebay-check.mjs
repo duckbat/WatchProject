@@ -1,8 +1,13 @@
 // Checks the eBay keys in .dev.vars without printing them: npm run ebay:check
 import { readFile } from 'node:fs/promises';
 
-const vars = Object.fromEntries((await readFile(new URL('../.dev.vars', import.meta.url), 'utf8')).split('\n')
-  .map((l) => l.match(/^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/)).filter(Boolean).map((m) => [m[1], m[2].replace(/^(['"])(.*)\1$/, '$2')]));
+const vars = Object.fromEntries(
+  (await readFile(new URL('../.dev.vars', import.meta.url), 'utf8'))
+    .split('\n')
+    .map((l) => l.match(/^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/))
+    .filter(Boolean)
+    .map((m) => [m[1], m[2].replace(/^(['"])(.*)\1$/, '$2')]),
+);
 const marketplace = vars.EBAY_MARKETPLACE || 'EBAY_DE';
 
 async function check(label, host, id, secret) {
@@ -15,12 +20,20 @@ async function check(label, host, id, secret) {
   const auth = await token.json().catch(() => ({}));
   if (!auth.access_token) {
     console.log(`${label}: login rejected (HTTP ${token.status} ${auth.error || ''}: ${auth.error_description || ''})`);
-    if (auth.error === 'invalid_client' && label === 'Production') console.log('  → The production keyset is disabled until Marketplace Account Deletion is handled on developer.ebay.com (see MARKETPLACES.md), or the Cert ID does not belong to this App ID.');
+    if (auth.error === 'invalid_client' && label === 'Production')
+      console.log(
+        '  → The production keyset is disabled until Marketplace Account Deletion is handled on developer.ebay.com (see MARKETPLACES.md), or the Cert ID does not belong to this App ID.',
+      );
     return;
   }
-  const search = await fetch(`https://${host}/buy/browse/v1/item_summary/search?q=Rolex%20124060&category_ids=31387&limit=3`, { headers: { Authorization: `Bearer ${auth.access_token}`, 'X-EBAY-C-MARKETPLACE-ID': marketplace } });
+  const search = await fetch(
+    `https://${host}/buy/browse/v1/item_summary/search?q=Rolex%20124060&category_ids=31387&limit=3`,
+    { headers: { Authorization: `Bearer ${auth.access_token}`, 'X-EBAY-C-MARKETPLACE-ID': marketplace } },
+  );
   const data = await search.json().catch(() => ({}));
-  console.log(`${label}: login OK; Browse search HTTP ${search.status}, ${data.total ?? 0} results on ${marketplace}${label === 'Sandbox' ? ' (test data, never used as prices)' : ''}`);
+  console.log(
+    `${label}: login OK; Browse search HTTP ${search.status}, ${data.total ?? 0} results on ${marketplace}${label === 'Sandbox' ? ' (test data, never used as prices)' : ''}`,
+  );
 }
 
 await check('Production', 'api.ebay.com', vars.EBAY_CLIENT_ID, vars.EBAY_CLIENT_SECRET);

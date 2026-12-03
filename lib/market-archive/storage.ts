@@ -1,17 +1,16 @@
-// How a watch's market archive is stored in D1 (storage version 2). Pure functions: watch-market.ts does the I/O.
-//
-// Version 1 kept every listing inside the archive row. With eBay's volume that row grows towards D1's 2 MB row limit,
-// and every page view loaded all of it, although ~70% were other models shown only on request. Version 2 keeps:
-//   market-history  `market:<owner>:<modelId>`        metadata, source chips, which listings are live
-//   market-listing  `ml:<owner>:<modelId>:<key>`       a listing of this reference (priced, or another dial)
-//   market-similar  `ml:<owner>:<modelId>:<key>`       another model, loaded only for "Show similar listings"
-//   market-offer    `mo:<owner>:<modelId>:<key>`       a new-watch shop/dealer offer with its daily price history
+// How a watch's market archive maps to the market tables (db/schema.ts). Pure functions: tables.ts does the I/O.
+//   market_watches   one row per watch: collection time, source chips, which listings were live
+//   market_listings  `ml:<owner>:<modelId>:<key>` a listing (this reference or another model)
+//                    `mo:<owner>:<modelId>:<key>` a new-watch shop/dealer offer with its daily price history
+//   market_daily     the watch's market price per day
 // Nothing is deleted: a listing row stays when the listing disappears (archived) and keeps its earlier prices.
-import type { Model } from '../market';
+import type { marketListings } from '../../db/schema';
 import type { SourceStatus } from '../collectors/core/result';
-import { namesBaseReference, type ArchivedListing } from './listings';
+import { convertPrice, type Fx, type Model } from '../market';
+import { namesBaseReference, reclassifyListings, type ArchivedListing } from './listings';
 
-export const STORAGE_VERSION = 2;
+/** Bumped when matching rules change: older archives are reclassified when read and rewritten by the next collection. */
+export const MATCHING_VERSION = 8;
 
 export type MarketArchive = {
   modelId: string;
@@ -19,7 +18,7 @@ export type MarketArchive = {
   collectorVersion?: number;
   fetchedAt: string;
   partial: boolean;
-  /** Version 2 reads: this reference's listings only (see otherSimilar). Version 1 rows: every listing. */
+  /** This reference's listings (other models: see otherSimilar). */
   listings: ArchivedListing[];
   retailOffers?: ArchivedListing[];
   sources: SourceStatus[];
@@ -31,37 +30,43 @@ export type MarketArchive = {
   refreshing?: boolean;
 };
 
-/** The market-history row of version 2. live/liveOffers: key → observedAt of every listing/offer the last collection returned. */
+/** market_watches.data. live/liveOffers: key → observedAt of every listing/offer the last collection returned. */
 export type ArchiveMeta = Omit<MarketArchive, 'listings' | 'retailOffers' | 'refreshing'> & {
-  storage: typeof STORAGE_VERSION;
   live: Record<string, string>;
   liveOffers: Record<string, string>;
   otherSimilar: number;
 };
 
-export type RowKind = 'market-listing' | 'market-similar' | 'market-offer';
-export type StoredRow = { id: string; kind: string; payload: string };
+export type RowKind = 'listing' | 'similar' | 'offer';
+export type ListingRow = typeof marketListings.$inferInsert & { kind: RowKind };
+export type StoredRow = { id: string; kind: string; data: string };
 
 export const archiveId = (owner: string, modelId: string) => `${owner}:${modelId}`;
-export const metaId = (owner: string, modelId: string) => `market:${owner}:${modelId}`;
 export const listingPrefix = (aid: string) => `ml:${aid}:`;
 export const offerPrefix = (aid: string) => `mo:${aid}:`;
-/** Upper bound for an id range scan over one prefix (ids are ASCII; U+FFFF sorts after them). */
-export const prefixEnd = (prefix: string) => `${prefix}￿`;
 
 export const listingKey = (l: Pick<ArchivedListing, 'canonicalUrl' | 'url'>) => l.canonicalUrl || l.url;
 
-export const isStorageV2 = (meta: unknown): meta is ArchiveMeta => (meta as ArchiveMeta | null)?.storage === STORAGE_VERSION;
-
 export function rowKind(l: ArchivedListing, model: Model): RowKind {
-  return namesBaseReference(l, model) ? 'market-listing' : 'market-similar';
+  return namesBaseReference(l, model) ? 'listing' : 'similar';
+}
+
+export function currentArchiveMatches(archive: MarketArchive, model: Model): MarketArchive {
+  return archive.matchingVersion === MATCHING_VERSION
+    ? archive
+    : {
+        ...archive,
+        matchingVersion: MATCHING_VERSION,
+        listings: reclassifyListings(archive.listings, model),
+        retailOffers: reclassifyListings(archive.retailOffers || [], model),
+      };
 }
 
 /**
- * The stored form of a listing. A live listing's collection-time fields come from the archive row (the last
+ * The stored form of a listing. A live listing's collection-time fields come from the watch row (the last
  * collection), so a listing seen again unchanged is not rewritten on every refresh.
  */
-function storedForm(l: ArchivedListing, live: boolean): ArchivedListing {
+export function storedForm(l: ArchivedListing, live: boolean): ArchivedListing {
   if (!live) return { ...l, archived: true };
   const rest: Partial<ArchivedListing> = { ...l };
   delete rest.archived;
@@ -71,10 +76,14 @@ function storedForm(l: ArchivedListing, live: boolean): ArchivedListing {
   return rest as ArchivedListing;
 }
 
-/** Rebuilds listings from their rows: live ones take the last collection's time and their observedAt. */
-export function assembleRows(rows: Pick<StoredRow, 'payload'>[], live: Record<string, string>, fetchedAt: string): ArchivedListing[] {
+/** Rebuilds listings from their stored form: live ones take the last collection's time and their observedAt. */
+export function assembleRows(
+  rows: Pick<StoredRow, 'data'>[],
+  live: Record<string, string>,
+  fetchedAt: string,
+): ArchivedListing[] {
   return rows.map((row) => {
-    const l = JSON.parse(row.payload) as ArchivedListing;
+    const l = JSON.parse(row.data) as ArchivedListing;
     const observedAt = live[listingKey(l)];
     return observedAt === undefined
       ? { ...l, archived: true }
@@ -82,7 +91,34 @@ export function assembleRows(rows: Pick<StoredRow, 'payload'>[], live: Record<st
   });
 }
 
-export type ArchiveWrites = { meta: ArchiveMeta; upserts: StoredRow[]; deletes: string[]; listings: ArchivedListing[] };
+function listingRow(id: string, owner: string, modelId: string, kind: RowKind, stored: ArchivedListing, fx: Fx | null) {
+  return {
+    id,
+    owner,
+    modelId,
+    kind,
+    sourceId: stored.sourceId,
+    price: stored.price,
+    currency: stored.currency,
+    priceEur: convertPrice(stored.price, stored.currency, 'EUR', fx),
+    status: stored.status,
+    match: stored.match,
+    country: stored.country ?? null,
+    listedAt: stored.listedAt ?? null,
+    firstSeenAt: stored.firstSeenAt ?? null,
+    lastSeenAt: stored.lastSeenAt ?? null,
+    observedAt: stored.observedAt ?? null,
+    archived: Boolean(stored.archived),
+    data: JSON.stringify(stored),
+  } satisfies ListingRow;
+}
+
+export type ArchiveWrites = {
+  meta: ArchiveMeta;
+  upserts: ListingRow[];
+  deletes: string[];
+  listings: ArchivedListing[];
+};
 
 /**
  * The rows to write for a freshly merged archive: new listings, changed ones, listings that went live or archived,
@@ -94,35 +130,60 @@ export function planArchiveWrites(
   owner: string,
   model: Model,
   archive: MarketArchive,
-  previousRows: Map<string, { kind: string; payload: string }>,
+  previousRows: Map<string, Pick<StoredRow, 'kind' | 'data'>>,
+  fx: Fx | null = null,
 ): ArchiveWrites {
   const aid = archiveId(owner, model.id);
-  const live: Record<string, string> = {}, liveOffers: Record<string, string> = {};
-  const upserts: StoredRow[] = [], keep = new Set<string>(), page: ArchivedListing[] = [];
+  const live: Record<string, string> = {},
+    liveOffers: Record<string, string> = {};
+  const upserts: ListingRow[] = [],
+    keep = new Set<string>(),
+    page: ArchivedListing[] = [];
   let otherSimilar = 0;
   const put = (id: string, kind: RowKind, l: ArchivedListing, isLive: boolean) => {
     keep.add(id);
-    const payload = JSON.stringify(storedForm(l, isLive));
+    const stored = storedForm(l, isLive);
     const before = previousRows.get(id);
-    if (!before || before.kind !== kind || before.payload !== payload) upserts.push({ id, kind, payload });
+    if (!before || before.kind !== kind || before.data !== JSON.stringify(stored))
+      upserts.push(listingRow(id, owner, model.id, kind, stored, fx));
   };
   for (const l of archive.listings) {
-    const key = listingKey(l), kind = rowKind(l, model), isLive = !l.archived;
+    const key = listingKey(l),
+      kind = rowKind(l, model),
+      isLive = !l.archived;
     if (isLive) live[key] = l.observedAt;
-    if (kind === 'market-similar') otherSimilar++;
+    if (kind === 'similar') otherSimilar++;
     else page.push(l);
     put(listingPrefix(aid) + key, kind, l, isLive);
   }
   for (const o of archive.retailOffers || []) {
-    const key = listingKey(o), isLive = !o.archived;
+    const key = listingKey(o),
+      isLive = !o.archived;
     if (isLive) liveOffers[key] = o.observedAt;
-    put(offerPrefix(aid) + key, 'market-offer', o, isLive);
+    put(offerPrefix(aid) + key, 'offer', o, isLive);
   }
   const deletes = [...previousRows.keys()].filter((id) => !keep.has(id));
   const rest: Partial<MarketArchive> = { ...archive };
   delete rest.listings;
   delete rest.retailOffers;
   delete rest.refreshing;
-  const meta = { ...(rest as Omit<MarketArchive, 'listings' | 'retailOffers' | 'refreshing'>), storage: STORAGE_VERSION, live, liveOffers, otherSimilar } as ArchiveMeta;
+  const meta = {
+    ...(rest as Omit<MarketArchive, 'listings' | 'retailOffers' | 'refreshing'>),
+    live,
+    liveOffers,
+    otherSimilar,
+  } as ArchiveMeta;
   return { meta, upserts, deletes, listings: page };
+}
+
+/** The archive the watch page gets from a watch row and its listing rows. */
+export function archiveFromMeta(
+  meta: ArchiveMeta,
+  listings: ArchivedListing[],
+  retailOffers: ArchivedListing[],
+): MarketArchive {
+  const rest: Partial<ArchiveMeta> = { ...meta };
+  delete rest.live;
+  delete rest.liveOffers;
+  return { ...(rest as Omit<ArchiveMeta, 'live' | 'liveOffers'>), listings, retailOffers };
 }

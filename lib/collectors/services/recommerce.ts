@@ -21,7 +21,7 @@ type Offer = { availability?: string; price?: unknown; priceCurrency?: unknown; 
 type Product = { name?: string; url?: string; image?: unknown; itemCondition?: string; offers?: Offer };
 type ItemList = { mainEntity?: { itemListElement?: { item?: Product }[] } };
 
-const recommerceHeaders = { 'User-Agent': 'WatchProject/1.0 (personal watch price tracker)', Accept: 'text/html' };
+const recommerceHeaders = { 'User-Agent': 'DuckWatch/1.0 (personal watch price tracker)', Accept: 'text/html' };
 
 const recommerceSearchUrl = (site: RecommerceSite, q: string) =>
   `https://${RECOMMERCE_SITES[site].host}/recommerce/forsale/search?${new URLSearchParams({ q })}`;

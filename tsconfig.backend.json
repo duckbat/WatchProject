@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "incremental": false },
+  "include": [
+    "app/api/**/*.ts",
+    "lib/**/*.ts",
+    "db/**/*.ts",
+    "worker/**/*.ts",
+    "*.d.ts",
+    "vite.config.ts",
+    "drizzle.config.ts"
+  ]
+}

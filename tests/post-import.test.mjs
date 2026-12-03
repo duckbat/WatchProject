@@ -12,7 +12,11 @@ assert.equal(parsePostDate('October 3, 2025', now), '2025-10-03');
 assert.equal(parsePostDate('Dec 20', now), '2025-12-20');
 assert.equal(parsePostDate('7.11.2026', now), '2026-11-07');
 assert.equal(parsePostDate('no date here', now), null);
-assert(isSold(posts[1])); assert(!isSold(posts[0]));
-assert.equal(postLink('see https://www.facebook.com/groups/1424920254386825/posts/987654321/ ok'), 'https://www.facebook.com/groups/1424920254386825/posts/987654321/');
+assert(isSold(posts[1]));
+assert(!isSold(posts[0]));
+assert.equal(
+  postLink('see https://www.facebook.com/groups/1424920254386825/posts/987654321/ ok'),
+  'https://www.facebook.com/groups/1424920254386825/posts/987654321/',
+);
 assert.equal(splitPosts('one post with price 5000€\n\nanother post 6000€').length, 2);
 console.log('Post import checks passed: splitting, relative/absolute dates (EN/FI), sold flag, post links.');

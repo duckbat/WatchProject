@@ -87,7 +87,7 @@ export function parsePhillipsSale(
 
 export async function collectPhillips(model: Model) {
   const searchUrl = `https://www.phillips.com/search?${new URLSearchParams({ search: baseReference(model.reference) })}`;
-  // shortcut: first search page, at most eight sold lots; add pagination when coverage needs it.
+  // Coverage: first search page, at most eight sold lots.
   const results = phillipsResults(await safeFetch(searchUrl, { headers })).slice(0, 8);
   const fetched = await Promise.allSettled(
     results.map(async (r) => parsePhillipsSale(await safeFetch(r.url, { headers }), r, model)),

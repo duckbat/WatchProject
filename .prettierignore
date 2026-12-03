@@ -1,0 +1,10 @@
+dist/
+.vinext/
+.wrangler/
+.test-build/
+node_modules/
+data/
+db/migrations/
+package-lock.json
+*.md
+tests/fixtures/

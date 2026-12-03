@@ -2,7 +2,7 @@ import { decodeEntities } from '../../core/text';
 import type { Model } from '../../../market';
 import type { LiveListing } from '../../core/listing';
 
-export const headers = { 'User-Agent': 'WatchLedger/1.0 (watch price tracker)', Accept: 'text/html' };
+export const headers = { 'User-Agent': 'DuckWatch/1.0 (watch price tracker)', Accept: 'text/html' };
 
 export const plain = (s: string) =>
   decodeEntities(s.replace(/<br\s*\/?\s*>/gi, '; ').replace(/<[^>]*>/g, ' '))

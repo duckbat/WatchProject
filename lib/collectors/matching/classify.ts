@@ -6,16 +6,21 @@ import { baseReference, compact, titleTokens } from './reference';
 
 function statedReferenceConflict(title: string, model: Pick<Model, 'brand' | 'reference'>) {
   const norm = (r: string) => compact(/^(rolex|tudor)$/i.test(model.brand) ? r.replace(/^m(?=\d)/i, '') : r);
-  const expected = norm(model.reference), base = norm(baseReference(model.reference));
+  const expected = norm(model.reference),
+    base = norm(baseReference(model.reference));
   // "Ref. 124060LN" states the same watch as catalog reference 124060 (see letteredReference).
-  const lettersAllowed = /^(rolex|tudor)$/i.test(model.brand) && /^\d{5,6}$/.test(base) && !DISTINCT_LETTERED_REFERENCES.has(base);
+  const lettersAllowed =
+    /^(rolex|tudor)$/i.test(model.brand) && /^\d{5,6}$/.test(base) && !DISTINCT_LETTERED_REFERENCES.has(base);
   const unletter = (r: string) => (lettersAllowed ? r.replace(new RegExp(`^${base}[a-z]+(?=\\d{4}$|$)`), base) : r);
-  return [...title.matchAll(/\b(?:ref(?:erence)?|viite|referenssi)\s*[.:#-]?\s*([a-z0-9][a-z0-9./-]{3,40})/gi)].some((m) => {
-    if (!/\d/.test(m[1])) return false;
-    const raw = m[1].replace(/[./-]+$/, '');
-    const stated = unletter(norm(raw)), statedBase = unletter(norm(baseReference(raw)));
-    return statedBase !== base || (expected !== base && stated !== statedBase && stated !== expected);
-  });
+  return [...title.matchAll(/\b(?:ref(?:erence)?|viite|referenssi)\s*[.:#-]?\s*([a-z0-9][a-z0-9./-]{3,40})/gi)].some(
+    (m) => {
+      if (!/\d/.test(m[1])) return false;
+      const raw = m[1].replace(/[./-]+$/, '');
+      const stated = unletter(norm(raw)),
+        statedBase = unletter(norm(baseReference(raw)));
+      return statedBase !== base || (expected !== base && stated !== statedBase && stated !== expected);
+    },
+  );
 }
 
 /**
@@ -45,8 +50,14 @@ export function exactMatch(
   const tokens = titleTokens(text);
   const generic = baseReference(model.reference) === model.reference.trim();
   const rolexLike = /^(rolex|tudor)$/i.test(model.brand);
-  const variantOfBase = generic && rolexLike && new RegExp(`\\bm?${model.reference.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-\\d{3,4}\\b`, 'i').test(text);
-  const found = tokens.has(reference) || (rolexLike && (tokens.has(`m${reference}`) || letteredReference(tokens, reference))) || variantOfBase;
+  const variantOfBase =
+    generic &&
+    rolexLike &&
+    new RegExp(`\\bm?${model.reference.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-\\d{3,4}\\b`, 'i').test(text);
+  const found =
+    tokens.has(reference) ||
+    (rolexLike && (tokens.has(`m${reference}`) || letteredReference(tokens, reference))) ||
+    variantOfBase;
   return (
     reference.length >= 4 &&
     compact(text).includes(compact(model.brand)) &&

@@ -10,7 +10,7 @@ import type { Model } from '../lib/market';
  */
 export type CardMarket = NonNullable<Model['market']>;
 
-const KEY = 'watchledger:card-prices';
+const KEY = 'duckwatch:card-prices';
 const MAX_ENTRIES = 300;
 export const PRICE_TTL_MS = 6 * 3600_000;
 
@@ -28,8 +28,9 @@ function read(): Store {
 
 function write(store: Store) {
   try {
-    // Keep the most recently saved entries only.
-    const kept = Object.entries(store).sort((a, b) => b[1].at - a[1].at).slice(0, MAX_ENTRIES);
+    const kept = Object.entries(store)
+      .sort((a, b) => b[1].at - a[1].at)
+      .slice(0, MAX_ENTRIES);
     localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(kept)));
   } catch {
     /* storage full or blocked: prices are fetched instead */
@@ -38,7 +39,8 @@ function write(store: Store) {
 
 /** Saved prices for these watches, and which of them are missing or older than PRICE_TTL_MS. */
 export function cachedPrices(ids: string[], currency: string) {
-  const store = read(), now = Date.now();
+  const store = read(),
+    now = Date.now();
   const prices: Record<string, CardMarket | null> = {};
   const stale: string[] = [];
   for (const id of ids) {
@@ -50,7 +52,8 @@ export function cachedPrices(ids: string[], currency: string) {
 }
 
 export function rememberPrices(prices: Record<string, CardMarket | null>, currency: string) {
-  const store = read(), now = Date.now();
+  const store = read(),
+    now = Date.now();
   for (const [id, market] of Object.entries(prices)) store[key(id, currency)] = { market, at: now };
   write(store);
 }

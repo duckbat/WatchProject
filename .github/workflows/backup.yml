@@ -1,0 +1,35 @@
+# Daily D1 export to R2. Off until the repository variable BACKUP_ENABLED is "true" (see README, "Backups").
+name: D1 backup
+
+on:
+  schedule:
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    if: vars.BACKUP_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      BUCKET: ${{ vars.BACKUP_BUCKET || 'duckwatch-backups' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Export the database
+        run: |
+          file="duckwatch-$(date -u +%Y-%m-%d).sql"
+          npx wrangler d1 export duckwatch --remote --output "$file"
+          gzip "$file"
+          echo "FILE=$file.gz" >> "$GITHUB_ENV"
+      - name: Upload to R2
+        run: npx wrangler r2 object put "$BUCKET/d1/$FILE" --file "$FILE" --remote

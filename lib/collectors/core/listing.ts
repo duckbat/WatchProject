@@ -23,7 +23,14 @@ export type MatchKind = 'exact' | 'reference' | 'similar';
 
 /** listedAt: when the seller posted or last edited the listing (observedAt stays the collection date). */
 export type ListingIdentity = { brand: string; reference: string; dial?: string; sizeMm?: number };
-export type LiveListing = Candidate & { match: MatchKind; image?: string; listedAt?: string; matchDetails?: string; identity?: ListingIdentity; canonicalUrl?: string };
+export type LiveListing = Candidate & {
+  match: MatchKind;
+  image?: string;
+  listedAt?: string;
+  matchDetails?: string;
+  identity?: ListingIdentity;
+  canonicalUrl?: string;
+};
 
 /** First https image from a string, an array of strings or `{ url }` objects (schema.org and eBay shapes). */
 export function firstImage(v: unknown): string | undefined {

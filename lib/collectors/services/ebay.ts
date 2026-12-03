@@ -40,7 +40,11 @@ export function parseEbayListings(
   model: Model & { family?: string },
   now = new Date(),
 ): LiveListing[] {
-  return parseEbayItems(body?.itemSummaries || [], model, now, (p) => ({ amount: p.price, status: 'asking', observedAt: now.toISOString().slice(0, 10) }));
+  return parseEbayItems(body?.itemSummaries || [], model, now, (p) => ({
+    amount: p.price,
+    status: 'asking',
+    observedAt: now.toISOString().slice(0, 10),
+  }));
 }
 
 /** The parts of a Marketplace Insights item_sales/search response that are read (sales of the last 90 days). */
@@ -48,9 +52,15 @@ type EbaySale = EbayItem & { lastSoldDate?: string; lastSoldPrice?: EbayAmount }
 export type EbaySalesResponse = { itemSales?: EbaySale[]; errors?: unknown[] };
 
 /** Completed eBay sales: the price paid and the date of the last sale, as confirmed sales. */
-export function parseEbaySales(body: EbaySalesResponse, model: Model & { family?: string }, now = new Date()): LiveListing[] {
+export function parseEbaySales(
+  body: EbaySalesResponse,
+  model: Model & { family?: string },
+  now = new Date(),
+): LiveListing[] {
   return parseEbayItems(body?.itemSales || [], model, now, (p) =>
-    /^\d{4}-\d{2}-\d{2}/.test(p.lastSoldDate || '') ? { amount: p.lastSoldPrice, status: 'confirmed-sale', observedAt: p.lastSoldDate!.slice(0, 10) } : null,
+    /^\d{4}-\d{2}-\d{2}/.test(p.lastSoldDate || '')
+      ? { amount: p.lastSoldPrice, status: 'confirmed-sale', observedAt: p.lastSoldDate!.slice(0, 10) }
+      : null,
   );
 }
 
@@ -72,7 +82,8 @@ function parseEbayItems<T extends EbayItem>(
     } catch {
       continue;
     }
-    if (link.protocol !== 'https:' || !/(^|\.)ebay\.(com|de|co\.uk|fr|it|es|com\.hk|com\.sg)$/.test(link.hostname)) continue;
+    if (link.protocol !== 'https:' || !/(^|\.)ebay\.(com|de|co\.uk|fr|it|es|com\.hk|com\.sg)$/.test(link.hostname))
+      continue;
     const location = p.itemLocation?.country;
     const { price, currency } = sellerAmount(priced.amount);
     const c = collectedPrice.safeParse({
@@ -145,7 +156,14 @@ async function ebayToken({ host, id, secret }: Omit<EbayKeys, 'marketplace'>, sc
 }
 
 /** Up to 200 active listings in Wristwatches (category 31387) on one eBay site, optionally filtered (e.g. new only). */
-async function browseSearch(model: Model & { family?: string }, host: string, token: string, marketplace: string, filter?: string, usage?: EbayUsage) {
+async function browseSearch(
+  model: Model & { family?: string },
+  host: string,
+  token: string,
+  marketplace: string,
+  filter?: string,
+  usage?: EbayUsage,
+) {
   if (usage) usage.calls++;
   const url = new URL(`https://${host}/buy/browse/v1/item_summary/search`);
   url.searchParams.set('q', `${model.brand} ${baseReference(model.reference)}`);
@@ -153,7 +171,9 @@ async function browseSearch(model: Model & { family?: string }, host: string, to
   url.searchParams.set('limit', '200');
   if (filter) url.searchParams.set('filter', filter);
   const data: EbaySearchResponse = JSON.parse(
-    await safeFetch(url.href, { headers: { Authorization: `Bearer ${token}`, 'X-EBAY-C-MARKETPLACE-ID': marketplace } }),
+    await safeFetch(url.href, {
+      headers: { Authorization: `Bearer ${token}`, 'X-EBAY-C-MARKETPLACE-ID': marketplace },
+    }),
   );
   if (data.errors?.length) throw new CollectorError('upstream_error', 'eBay returned an API error.');
   return parseEbayListings(data, model);
@@ -170,14 +190,21 @@ export const LISTING_MARKETPLACES = ['EBAY_US', 'EBAY_GB', 'EBAY_DE'];
 async function acrossSites(sites: string[], search: (marketplace: string) => Promise<LiveListing[]>) {
   const settled = await Promise.allSettled(sites.map(search));
   const items = new Map<string, LiveListing>();
-  for (const site of settled) if (site.status === 'fulfilled') for (const l of site.value) if (!items.has(l.canonicalUrl || l.url)) items.set(l.canonicalUrl || l.url, l);
+  for (const site of settled)
+    if (site.status === 'fulfilled')
+      for (const l of site.value) if (!items.has(l.canonicalUrl || l.url)) items.set(l.canonicalUrl || l.url, l);
   const failed = settled.filter((x) => x.status === 'rejected').length;
   if (failed === settled.length) throw (settled[0] as PromiseRejectedResult).reason;
   return { listings: [...items.values()], failed };
 }
 
 /** Browse API search on the given eBay sites (all conditions), the first site's links kept for duplicates. */
-export async function searchEbay(model: Model & { family?: string }, { host, id, secret }: Omit<EbayKeys, 'marketplace'>, sites: string[], usage?: EbayUsage) {
+export async function searchEbay(
+  model: Model & { family?: string },
+  { host, id, secret }: Omit<EbayKeys, 'marketplace'>,
+  sites: string[],
+  usage?: EbayUsage,
+) {
   const token = await ebayToken({ host, id, secret }, BROWSE_SCOPE, usage);
   return acrossSites(sites, (m) => browseSearch(model, host, token, m, undefined, usage));
 }
@@ -192,25 +219,71 @@ export const NEW_PRICE_MARKETPLACES = ['EBAY_US', 'EBAY_DE', 'EBAY_FR', 'EBAY_IT
  * New-watch offers from business sellers (condition "New", eBay condition 1000) across NEW_PRICE_MARKETPLACES,
  * for the new-price comparison. Production keys only: sandbox listings are test data.
  */
-export async function collectEbayNewOffers(model: Model & { family?: string }, secrets: EbaySecrets): Promise<CollectorResult> {
+export async function collectEbayNewOffers(
+  model: Model & { family?: string },
+  secrets: EbaySecrets,
+): Promise<CollectorResult> {
   const name = 'eBay new (dealers)';
   if (secrets.EBAY_ENVIRONMENT === 'sandbox' || !secrets.EBAY_CLIENT_ID || !secrets.EBAY_CLIENT_SECRET)
-    return { listings: [], sources: [{ id: 'ebay-new', name, status: 'credentials_required', count: 0, message: 'New-watch prices from eBay dealers in the US, EU and Asia start once the production eBay keyset is enabled.' }] };
+    return {
+      listings: [],
+      sources: [
+        {
+          id: 'ebay-new',
+          name,
+          status: 'credentials_required',
+          count: 0,
+          message:
+            'New-watch prices from eBay dealers in the US, EU and Asia start once the production eBay keyset is enabled.',
+        },
+      ],
+    };
   const host = 'api.ebay.com';
   try {
-    const token = await ebayToken({ host, id: secrets.EBAY_CLIENT_ID, secret: secrets.EBAY_CLIENT_SECRET }, BROWSE_SCOPE, secrets.ebayUsage);
-    const sites = await Promise.allSettled(NEW_PRICE_MARKETPLACES.map((m) => browseSearch(model, host, token, m, 'conditionIds:{1000},buyingOptions:{FIXED_PRICE}', secrets.ebayUsage)));
+    const token = await ebayToken(
+      { host, id: secrets.EBAY_CLIENT_ID, secret: secrets.EBAY_CLIENT_SECRET },
+      BROWSE_SCOPE,
+      secrets.ebayUsage,
+    );
+    const sites = await Promise.allSettled(
+      NEW_PRICE_MARKETPLACES.map((m) =>
+        browseSearch(model, host, token, m, 'conditionIds:{1000},buyingOptions:{FIXED_PRICE}', secrets.ebayUsage),
+      ),
+    );
     const offers = new Map<string, LiveListing>();
     for (const site of sites)
       if (site.status === 'fulfilled')
-        for (const l of site.value) if (l.condition === 'new' && l.sellerType === 'dealer' && !offers.has(l.url)) offers.set(l.url, l);
+        for (const l of site.value)
+          if (l.condition === 'new' && l.sellerType === 'dealer' && !offers.has(l.url)) offers.set(l.url, l);
     const failed = sites.filter((x) => x.status === 'rejected').length;
     if (failed === sites.length) throw (sites[0] as PromiseRejectedResult).reason;
     const listings = [...offers.values()];
-    return { listings, sources: [{ id: 'ebay-new', name, status: failed ? 'error' : 'ok', count: listings.length, message: `New, fixed-price offers from business sellers on eBay US, DE, FR, IT, HK and SG.${failed ? ` ${failed} site(s) unavailable.` : ''}` }] };
+    return {
+      listings,
+      sources: [
+        {
+          id: 'ebay-new',
+          name,
+          status: failed ? 'error' : 'ok',
+          count: listings.length,
+          message: `New, fixed-price offers from business sellers on eBay US, DE, FR, IT, HK and SG.${failed ? ` ${failed} site(s) unavailable.` : ''}`,
+        },
+      ],
+    };
   } catch (e) {
     const message = errorMessage(e, 'eBay request failed');
-    return { listings: [], sources: [{ id: 'ebay-new', name, status: /HTTP 401/.test(message) ? 'credentials_required' : failureStatus(e), count: 0, message }] };
+    return {
+      listings: [],
+      sources: [
+        {
+          id: 'ebay-new',
+          name,
+          status: /HTTP 401/.test(message) ? 'credentials_required' : failureStatus(e),
+          count: 0,
+          message,
+        },
+      ],
+    };
   }
 }
 
@@ -238,7 +311,12 @@ export async function collectEbay(
     };
   const sites = sandbox ? [marketplace] : [...new Set([marketplace, ...LISTING_MARKETPLACES])];
   try {
-    const { listings: found, failed } = await searchEbay(model, { host: sandbox ? 'api.sandbox.ebay.com' : 'api.ebay.com', id, secret }, sites, secrets.ebayUsage);
+    const { listings: found, failed } = await searchEbay(
+      model,
+      { host: sandbox ? 'api.sandbox.ebay.com' : 'api.ebay.com', id, secret },
+      sites,
+      secrets.ebayUsage,
+    );
     // Sandbox listings are eBay's made-up test data: check the connection, never use them as prices.
     if (sandbox)
       return {
@@ -254,7 +332,18 @@ export async function collectEbay(
         ],
       };
     const siteNames = sites.map((m) => m.replace('EBAY_', '')).join(', ');
-    return { listings: found, sources: [{ id: 'ebay', name, status: failed ? 'error' : 'ok', count: found.length, message: `Active listings on eBay ${siteNames}.${failed ? ` ${failed} site(s) unavailable.` : ''}` }] };
+    return {
+      listings: found,
+      sources: [
+        {
+          id: 'ebay',
+          name,
+          status: failed ? 'error' : 'ok',
+          count: found.length,
+          message: `Active listings on eBay ${siteNames}.${failed ? ` ${failed} site(s) unavailable.` : ''}`,
+        },
+      ],
+    };
   } catch (e) {
     const message = errorMessage(e, 'eBay request failed');
     const rejected = /HTTP 401/.test(message) || (e instanceof CollectorError && e.code === 'credentials_required');
@@ -278,20 +367,51 @@ export async function collectEbay(
 /**
  * Completed sales (price paid and sale date) from eBay's Marketplace Insights API, on the same sites as listings.
  * eBay grants it only to approved applications; until then the chip says so and sold listings can be saved from
- * eBay's own sold-items search with the Save to WatchLedger button.
+ * eBay's own sold-items search with the Save to DuckWatch button.
  */
-export async function collectEbaySold(model: Model & { family?: string }, secrets: EbaySecrets, marketplace: string): Promise<CollectorResult> {
+export async function collectEbaySold(
+  model: Model & { family?: string },
+  secrets: EbaySecrets,
+  marketplace: string,
+): Promise<CollectorResult> {
   const name = 'eBay sold';
-  const manual = 'Meanwhile, open eBay\'s sold-items search and use the Save to WatchLedger button to add the sales on that page.';
+  const manual =
+    "Meanwhile, open eBay's sold-items search and use the Save to DuckWatch button to add the sales on that page.";
   if (secrets.EBAY_ENVIRONMENT === 'sandbox' || !secrets.EBAY_CLIENT_ID || !secrets.EBAY_CLIENT_SECRET)
-    return { listings: [], sources: [{ id: 'ebay-sold', name, status: 'credentials_required', count: 0, message: `eBay sold prices need the production eBay keys. ${manual}` }] };
+    return {
+      listings: [],
+      sources: [
+        {
+          id: 'ebay-sold',
+          name,
+          status: 'credentials_required',
+          count: 0,
+          message: `eBay sold prices need the production eBay keys. ${manual}`,
+        },
+      ],
+    };
   const host = 'api.ebay.com';
   let token: string;
   try {
-    token = await ebayToken({ host, id: secrets.EBAY_CLIENT_ID, secret: secrets.EBAY_CLIENT_SECRET }, INSIGHTS_SCOPE, secrets.ebayUsage);
+    token = await ebayToken(
+      { host, id: secrets.EBAY_CLIENT_ID, secret: secrets.EBAY_CLIENT_SECRET },
+      INSIGHTS_SCOPE,
+      secrets.ebayUsage,
+    );
   } catch {
     // eBay answers invalid_scope (HTTP 400) until the application is approved for Marketplace Insights.
-    return { listings: [], sources: [{ id: 'ebay-sold', name, status: 'credentials_required', count: 0, message: `eBay shares sold prices only through its Marketplace Insights API, which needs eBay's approval for this application (see MARKETPLACES.md). ${manual}` }] };
+    return {
+      listings: [],
+      sources: [
+        {
+          id: 'ebay-sold',
+          name,
+          status: 'credentials_required',
+          count: 0,
+          message: `eBay shares sold prices only through its Marketplace Insights API, which needs eBay's approval for this application (see MARKETPLACES.md). ${manual}`,
+        },
+      ],
+    };
   }
   const sites = [...new Set([marketplace, ...LISTING_MARKETPLACES])];
   try {
@@ -301,12 +421,36 @@ export async function collectEbaySold(model: Model & { family?: string }, secret
       url.searchParams.set('q', `${model.brand} ${baseReference(model.reference)}`);
       url.searchParams.set('category_ids', '31387');
       url.searchParams.set('limit', '200');
-      const data: EbaySalesResponse = JSON.parse(await safeFetch(url.href, { headers: { Authorization: `Bearer ${token}`, 'X-EBAY-C-MARKETPLACE-ID': m } }));
+      const data: EbaySalesResponse = JSON.parse(
+        await safeFetch(url.href, { headers: { Authorization: `Bearer ${token}`, 'X-EBAY-C-MARKETPLACE-ID': m } }),
+      );
       if (data.errors?.length) throw new CollectorError('upstream_error', 'eBay returned an API error.');
       return parseEbaySales(data, model);
     });
-    return { listings, sources: [{ id: 'ebay-sold', name, status: failed ? 'error' : 'ok', count: listings.length, message: `Sales of the last 90 days on eBay ${sites.map((m) => m.replace('EBAY_', '')).join(', ')}.${failed ? ` ${failed} site(s) unavailable.` : ''}` }] };
+    return {
+      listings,
+      sources: [
+        {
+          id: 'ebay-sold',
+          name,
+          status: failed ? 'error' : 'ok',
+          count: listings.length,
+          message: `Sales of the last 90 days on eBay ${sites.map((m) => m.replace('EBAY_', '')).join(', ')}.${failed ? ` ${failed} site(s) unavailable.` : ''}`,
+        },
+      ],
+    };
   } catch (e) {
-    return { listings: [], sources: [{ id: 'ebay-sold', name, status: failureStatus(e), count: 0, message: errorMessage(e, 'eBay sold search failed') }] };
+    return {
+      listings: [],
+      sources: [
+        {
+          id: 'ebay-sold',
+          name,
+          status: failureStatus(e),
+          count: 0,
+          message: errorMessage(e, 'eBay sold search failed'),
+        },
+      ],
+    };
   }
 }

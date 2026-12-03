@@ -9,13 +9,18 @@
 const cache = new Map<string, Promise<string | null>>();
 
 export function watchCutout(src: string): Promise<string | null> {
-  if (!cache.has(src)) cache.set(src, makeCutout(src).catch(() => null));
+  if (!cache.has(src))
+    cache.set(
+      src,
+      makeCutout(src).catch(() => null),
+    );
   return cache.get(src)!;
 }
 
 const MAX_SIDE = 900;
 // Background: light and nearly grey (white studio backdrop and the soft shadow edge around it).
-const LIGHT = 228, GREY = 20;
+const LIGHT = 228,
+  GREY = 20;
 
 async function makeCutout(src: string): Promise<string | null> {
   const img = new Image();
@@ -23,16 +28,22 @@ async function makeCutout(src: string): Promise<string | null> {
   img.src = `/api/photo?${new URLSearchParams({ url: src })}`;
   await img.decode();
   const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
-  const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
+  const w = Math.round(img.naturalWidth * scale),
+    h = Math.round(img.naturalHeight * scale);
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return null;
   ctx.drawImage(img, 0, 0, w, h);
-  const image = ctx.getImageData(0, 0, w, h), px = image.data;
+  const image = ctx.getImageData(0, 0, w, h),
+    px = image.data;
   const isBackground = (p: number) => {
-    const i = p * 4, r = px[i], g = px[i + 1], b = px[i + 2], a = px[i + 3];
+    const i = p * 4,
+      r = px[i],
+      g = px[i + 1],
+      b = px[i + 2],
+      a = px[i + 3];
     return a < 16 || (Math.min(r, g, b) > LIGHT && Math.max(r, g, b) - Math.min(r, g, b) < GREY);
   };
 
@@ -63,16 +74,23 @@ async function makeCutout(src: string): Promise<string | null> {
     }
     // Soften the cut edge: light pixels touching the removed background fade with their lightness.
     const x = p % w;
-    const edge = (x > 0 && removed[p - 1]) || (x < w - 1 && removed[p + 1]) || (p >= w && removed[p - w]) || (p < w * (h - 1) && removed[p + w]);
+    const edge =
+      (x > 0 && removed[p - 1]) ||
+      (x < w - 1 && removed[p + 1]) ||
+      (p >= w && removed[p - w]) ||
+      (p < w * (h - 1) && removed[p + w]);
     if (edge) {
-      const i = p * 4, light = Math.min(px[i], px[i + 1], px[i + 2]);
+      const i = p * 4,
+        light = Math.min(px[i], px[i + 1], px[i + 2]);
       if (light > 200) px[i + 3] = Math.round((px[i + 3] * (255 - light)) / 55);
     }
   }
   ctx.putImageData(image, 0, 0);
 
-  // Crop to the watch, with a small margin.
-  let top = h, left = w, bottom = 0, right = 0;
+  let top = h,
+    left = w,
+    bottom = 0,
+    right = 0;
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++)
       if (px[(y * w + x) * 4 + 3] > 24) {

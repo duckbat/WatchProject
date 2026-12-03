@@ -10,7 +10,6 @@ export const EBAY_CALLS_PER_REFRESH = 17;
 
 export type EbayDay = { date: string; calls: number; background: number };
 
-
 export type EbayLimits = { daily: number; background: number };
 
 /** EBAY_DAILY_CALLS / EBAY_BACKGROUND_CALLS environment values override the defaults (e.g. after eBay raises the limit). */
@@ -22,7 +21,9 @@ export function ebayLimits(env: { EBAY_DAILY_CALLS?: string; EBAY_BACKGROUND_CAL
 
 /** Whether one more refresh fits in today's budget; null when it does, otherwise the reason shown on the eBay chips. */
 export function ebayBlocked(day: EbayDay, limits: EbayLimits, background: boolean): string | null {
-  if (day.calls + EBAY_CALLS_PER_REFRESH > limits.daily) return 'Not checked in this update: today\'s eBay API calls are used up. Listings from the last check are shown.';
-  if (background && day.background + EBAY_CALLS_PER_REFRESH > limits.background) return 'Not checked in this background update: today\'s background eBay calls are used up. Listings from the last check are shown.';
+  if (day.calls + EBAY_CALLS_PER_REFRESH > limits.daily)
+    return "Not checked in this update: today's eBay API calls are used up. Listings from the last check are shown.";
+  if (background && day.background + EBAY_CALLS_PER_REFRESH > limits.background)
+    return "Not checked in this background update: today's background eBay calls are used up. Listings from the last check are shown.";
   return null;
 }

@@ -97,7 +97,7 @@ export function parseChristies(lots: ChristiesLot[], model: Model, now = new Dat
   return listings;
 }
 
-// shortcut: two public Geneva catalogues, up to four cumulative pages each; expand the catalogue list when global discovery is available.
+// Coverage: two public Geneva catalogues, up to four cumulative pages each (Christie's global search returns 404).
 export const CHRISTIES_CATALOGUES = [
   'https://onlineonly.christies.com/s/watches-online-geneva-edit/lots/3914',
   'https://onlineonly.christies.com/s/watches-online-geneva-edit/lots/3335',

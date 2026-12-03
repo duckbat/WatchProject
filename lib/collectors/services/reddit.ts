@@ -4,7 +4,6 @@ import { safeFetch } from '../core/http';
 import { collectedPrice, firstImage, type LiveListing } from '../core/listing';
 import { extractPrice } from '../core/price';
 import { addListings, type CollectorResult, errorMessage } from '../core/result';
-import { decodeEntities } from '../core/text';
 import { classifyMatch } from '../matching/classify';
 
 /** The parts of a subreddit search response that are read. */
@@ -61,7 +60,7 @@ export type RedditSecrets = { REDDIT_CLIENT_ID?: string; REDDIT_CLIENT_SECRET?: 
 
 const NAME = 'r/Watchexchange';
 
-const userAgent = 'web:watchledger:1.0 (personal watch price tracker)';
+const userAgent = 'web:duckwatch:1.0 (personal watch price tracker)';
 
 /** r/Watchexchange through an existing API app. Without keys it is reported as blocked: posts arrive via WatchRecon. */
 export async function collectReddit(

@@ -1,12 +1,18 @@
 import { z } from 'zod';
 import { matchReferences } from '../../../../lib/catalog';
+import { jsonError, readJsonBody, RequestError } from '../../../../lib/server/request';
 
 const body = z.object({ texts: z.array(z.string().max(4000)).max(300) });
 
 /** POST {texts: string[]} → for each text, catalog entries whose reference appears in it. */
 export async function POST(req: Request) {
-  if (Number(req.headers.get('content-length')) > 1_300_000) return Response.json({ error: 'Too much text at once.' }, { status: 413 });
-  const input = body.safeParse(await req.json().catch(() => null));
-  if (!input.success) return Response.json({ error: 'Send {texts: string[]} (up to 300).' }, { status: 400 });
+  let raw: unknown = null;
+  try {
+    raw = await readJsonBody(req, 1_300_000);
+  } catch (e) {
+    if (e instanceof RequestError && e.status === 413) return jsonError(413, 'Too much text at once.');
+  }
+  const input = body.safeParse(raw);
+  if (!input.success) return jsonError(400, 'Send {texts: string[]} (up to 300).');
   return Response.json({ matches: input.data.texts.map((t) => matchReferences(t)) });
 }

@@ -1,6 +1,12 @@
 declare namespace Cloudflare {
   interface Env {
     DB?: D1Database;
+    AUTH_SECRET?: string;
+    AUTH_GITHUB_ID?: string;
+    AUTH_GITHUB_SECRET?: string;
+    AUTH_GOOGLE_ID?: string;
+    AUTH_GOOGLE_SECRET?: string;
+    AUTH_ALLOWED_EMAILS?: string;
     EBAY_CLIENT_ID?: string;
     EBAY_CLIENT_SECRET?: string;
     EBAY_MARKETPLACE?: string;
@@ -14,6 +20,6 @@ declare namespace Cloudflare {
     EBAY_DAILY_CALLS?: string;
     EBAY_BACKGROUND_CALLS?: string;
     REFRESH_BATCH?: string;
-    BUCKET?: R2Bucket;
+    REFRESH_TOKEN?: string;
   }
 }

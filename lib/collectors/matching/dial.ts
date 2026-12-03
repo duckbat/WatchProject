@@ -53,7 +53,7 @@ const nordicDialWords: Record<string, string> = {
 
 const dialText = (text: string) => text.replace(/\p{L}+/gu, (w) => nordicDialWords[w.toLowerCase()] || w);
 
-// shortcut: recognized dial colors only; use structured dial metadata when sources expose more detail.
+// Limitation: only the colours listed here are recognised.
 export function expectedDial(name = '') {
   const expected = new Set<string>();
   for (const part of name.split('/').slice(1)) {
@@ -101,7 +101,12 @@ const fold = (s: string) =>
 
 function dialDescription(name: string) {
   // Read the colour segment, so a fluted bezel cannot turn a plain dial into a motif dial.
-  return name.split('/').slice(1).find((p) => new RegExp(`^\\s*(${dialColors})\\b`, 'i').test(p)) || '';
+  return (
+    name
+      .split('/')
+      .slice(1)
+      .find((p) => new RegExp(`^\\s*(${dialColors})\\b`, 'i').test(p)) || ''
+  );
 }
 
 function patternedDial(name: string) {
@@ -109,7 +114,8 @@ function patternedDial(name: string) {
   return /\bpalm\b/i.test(part) ? 'palm' : /\bfluted\b/i.test(part) ? 'fluted' : null;
 }
 
-const flutedDial = /\bfluted(?:[ -]+motif)?(?:[ -]+diamond)?[ -]+(?:dial|taulu)\b|\bfluted[ -]+motif\b|\b(?:dial|taulu)\s*[:=-]\s*[a-z]+[ -]+fluted\b/i;
+const flutedDial =
+  /\bfluted(?:[ -]+motif)?(?:[ -]+diamond)?[ -]+(?:dial|taulu)\b|\bfluted[ -]+motif\b|\b(?:dial|taulu)\s*[:=-]\s*[a-z]+[ -]+fluted\b/i;
 
 /** Colors a text names outside strap/bezel/case wording, Nordic words translated ("sininen" → blue, "Wimbledon" → slate). */
 function namedDialColors(text: string) {
@@ -133,8 +139,16 @@ export function namesDial(text: string, name = '') {
   const named = namedDialColors(text);
   const pattern = patternedDial(name);
   const details = fold(dialDescription(name));
-  const stylesStated = ['diamond', 'roman'].every((style) => !details.includes(style) || new RegExp(`\\b${style}s?\\b`, 'i').test(text));
-  return named.length > 0 && named.every((c) => expected.has(c)) && !titleDialConflict(text, name) && stylesStated && (!pattern || (pattern === 'palm' ? /\bpalm\b/i.test(text) : flutedDial.test(text)));
+  const stylesStated = ['diamond', 'roman'].every(
+    (style) => !details.includes(style) || new RegExp(`\\b${style}s?\\b`, 'i').test(text),
+  );
+  return (
+    named.length > 0 &&
+    named.every((c) => expected.has(c)) &&
+    !titleDialConflict(text, name) &&
+    stylesStated &&
+    (!pattern || (pattern === 'palm' ? /\bpalm\b/i.test(text) : flutedDial.test(text)))
+  );
 }
 
 export function titleDialConflict(title: string, name = '') {
@@ -144,7 +158,14 @@ export function titleDialConflict(title: string, name = '') {
       t = fold(title);
     const pattern = patternedDial(name);
     if (flutedDial.test(t) && pattern !== 'fluted') return true;
-    if (dialStyles.some((st) => new RegExp(`\\b${st}`).test(t) && !n.includes(st === 'wimbledon' ? 'slate' : st) && !(st === 'motif' && pattern)))
+    if (
+      dialStyles.some(
+        (st) =>
+          new RegExp(`\\b${st}`).test(t) &&
+          !n.includes(st === 'wimbledon' ? 'slate' : st) &&
+          !(st === 'motif' && pattern),
+      )
+    )
       return true;
   }
   const expected = expectedDial(name);

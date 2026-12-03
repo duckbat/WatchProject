@@ -1,10 +1,11 @@
-import { getChatGPTUser, chatGPTSignOutPath, chatGPTSignInPath } from '../../chatgpt-auth';
+import { currentUser } from '../../../lib/server/auth';
+
+const noStore = { 'Cache-Control': 'no-store' };
 
 export async function GET() {
-  const user = await getChatGPTUser();
-  if (!user) return Response.json({ user: null, signInPath: chatGPTSignInPath('/') }, { headers: { 'Cache-Control': 'no-store' } });
+  const user = await currentUser();
   return Response.json(
-    { user: { name: user.fullName, email: user.email, displayName: user.displayName }, signOutPath: chatGPTSignOutPath('/') },
-    { headers: { 'Cache-Control': 'no-store' } },
+    { user: user && { name: user.fullName, email: user.email, displayName: user.displayName } },
+    { headers: noStore },
   );
 }

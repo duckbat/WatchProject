@@ -12,22 +12,33 @@ let cached: Cached | null = null;
 let renewing: Promise<Cached | null> | null = null;
 const MAX_AGE = 6 * 3600_000;
 const FX_ID = 'fx:ecb';
-const headers = { 'User-Agent': 'WatchLedger/1.0 (personal watch price tracker)' };
+const headers = { 'User-Agent': 'DuckWatch/1.0 (personal watch price tracker)' };
 
 async function fromEcb(): Promise<Fx | null> {
-  const r = await fetch('https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml', { headers, signal: AbortSignal.timeout(10_000) });
+  const r = await fetch('https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml', {
+    headers,
+    signal: AbortSignal.timeout(10_000),
+  });
   return r.ok ? parseEcbRates(await r.text()) : null;
 }
 
 async function fromFrankfurter(): Promise<Fx | null> {
-  const r = await fetch('https://api.frankfurter.dev/v1/latest?base=EUR', { headers, signal: AbortSignal.timeout(10_000) });
+  const r = await fetch('https://api.frankfurter.dev/v1/latest?base=EUR', {
+    headers,
+    signal: AbortSignal.timeout(10_000),
+  });
   if (!r.ok) return null;
   const d = (await r.json()) as { date?: unknown; rates?: Record<string, number> };
-  return typeof d?.date === 'string' && d.rates && typeof d.rates.USD === 'number' ? { date: d.date, rates: { EUR: 1, ...d.rates } } : null;
+  return typeof d?.date === 'string' && d.rates && typeof d.rates.USD === 'number'
+    ? { date: d.date, rates: { EUR: 1, ...d.rates } }
+    : null;
 }
 
 async function download(): Promise<Cached | null> {
-  for (const [source, load] of [['European Central Bank', fromEcb], ['European Central Bank via Frankfurter', fromFrankfurter]] as const) {
+  for (const [source, load] of [
+    ['European Central Bank', fromEcb],
+    ['European Central Bank via Frankfurter', fromFrankfurter],
+  ] as const) {
     try {
       const fx = await load();
       if (fx) {
@@ -58,7 +69,12 @@ function renew() {
 /** Current ECB rates (EUR base) and where they came from, or null when no source answers. */
 export async function getFx(): Promise<{ fx: Fx; source: string } | null> {
   if (!cached) {
-    const row = await getDb().select({ payload: records.payload }).from(records).where(eq(records.id, FX_ID)).get().catch(() => undefined);
+    const row = await getDb()
+      .select({ payload: records.payload })
+      .from(records)
+      .where(eq(records.id, FX_ID))
+      .get()
+      .catch(() => undefined);
     if (row) cached = JSON.parse(row.payload) as Cached;
   }
   if (!cached) return renew();

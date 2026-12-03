@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>DuckWatch</title>
+  <!-- Flat outlined rubber duck wearing a round watch on a strap around its neck. -->
+  <!-- Thick strokes under the fills draw one outline around the head and body together. -->
+  <g stroke="#1F1E1B" stroke-width="5.2" stroke-linejoin="round">
+    <circle cx="25" cy="21" r="14"/>
+    <path d="M8 45C8 36 14 31.5 22 31.5H34C38 25 42 16.5 48.5 16.5C55 16.5 57.5 27 57.5 39C57.5 51.5 49 58 33 58C17 58 8 54.5 8 45Z"/>
+  </g>
+  <g fill="#FFC928">
+    <circle cx="25" cy="21" r="14"/>
+    <path d="M8 45C8 36 14 31.5 22 31.5H34C38 25 42 16.5 48.5 16.5C55 16.5 57.5 27 57.5 39C57.5 51.5 49 58 33 58C17 58 8 54.5 8 45Z"/>
+  </g>
+  <g stroke="#1F1E1B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M38.6 17.5C40.2 23.5 38.8 29.5 35 33.5"/>
+    <path d="M44.5 45C46.5 41.5 50.5 40.5 53.5 42.5"/>
+    <path d="M12.5 39.5C20 44 32.5 43 40 36"/>
+    <circle cx="27" cy="44.5" r="6.2" fill="#FFFFFF" stroke-width="2.4"/>
+    <path d="M27 44.5V40.9M27 44.5L29.6 46" stroke-width="1.5"/>
+    <path d="M3.5 32.5C3.5 28 8 26.5 12.5 27C15.5 25 20.5 24.5 23.5 27C27 30 24.5 35.2 18.5 35.7L9.8 36.2C6.2 36.3 3.5 35.2 3.5 32.5Z" fill="#FF9A1F"/>
+  </g>
+  <circle cx="14.5" cy="19.5" r="2.3" fill="#1F1E1B"/>
+  <circle cx="29.5" cy="20.5" r="2.3" fill="#1F1E1B"/>
+</svg>

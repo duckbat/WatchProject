@@ -24,7 +24,7 @@ export async function forumArchive(feed: ForumFeed) {
     try {
       const items = parseForumRss(
         await safeFetch(feed.url, {
-          headers: { 'User-Agent': 'WatchLedger/1.0 (watch price tracker)', Accept: 'application/rss+xml' },
+          headers: { 'User-Agent': 'DuckWatch/1.0 (watch price tracker)', Accept: 'application/rss+xml' },
         }),
         feed.host,
       );
